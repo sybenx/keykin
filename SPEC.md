@@ -52,7 +52,8 @@ key that was brought in already exists, and its owner holds it.
 
 ## 3. Signing
 
-FROST (FROST-secp256k1-SHA256-TR, the Zcash Foundation crate) between two pieces. One round trip.
+FROST (FROST-secp256k1-SHA256-TR, the Zcash Foundation crate `frost-secp256k1-tr` 3.0) between two
+pieces. One round trip.
 
 1. The asking device computes the event id from the event (NIP-01), makes fresh nonces and sends
    its commitment with the whole event.
@@ -61,6 +62,14 @@ FROST (FROST-secp256k1-SHA256-TR, the Zcash Foundation crate) between two pieces
 3. The asker checks the partial, adds its own, and has an ordinary BIP-340 signature.
 
 A helper never signs a bare hash. Nonces are made per request and used once.
+
+**Upgrading the FROST crate.** Pieces are kept as plain numbers (32-byte scalars) beside the commitment, and
+indices as 32-byte identifiers, none of them in the crate's own formats, so an upgrade changes nothing that is
+stored. `vectors/frost-2.2.json` holds a made-up key's pieces, a signing round and a key generation made on 2.2;
+`frost/tests/compat.rs` checks that the current crate gives the same share points, nonces, partials, signature
+and key-generation packages from the same inputs, and finishes a key generation the old crate started. So devices
+on the old crate and the new one sign together, and nothing needs to be migrated (2.2 to 3.0, 2026-11-29). 3.0's
+repair no longer checks its result against the commitment; `repair_step3` does that itself.
 
 ## 4. Member keys, requests and the fingerprint
 
@@ -470,6 +479,17 @@ ends that. It needs the fingerprint.
 A blocked member gets no change, so its old piece no longer fits with anyone's. A newcomer that
 has not collected its piece yet holds up a cycle (`pending_welcome`), so it is never stranded.
 Whoever picks `b1` learns nothing about the key from it.
+
+**This is FROST's share refresh**, in its one-dealer form (the crate's `compute_refreshing_shares`): a line
+through zero, `b1 · x`, added to every piece. The other form, where every member adds its own line in a round
+together, is not used. It needs every device online at once, and with any two pieces signing it hides nothing:
+each member's change is `b1 · i`, so each can work out `b1` anyway. The math is a few scalar sums, done where
+the pieces are (`src/device.ts`, the box, the Kotlin and Rust device cores), not in `frost/`.
+
+**Removing a device cycles.** A device removed from a phone ("Block it" in Marble) is blocked and the keys are
+cycled in the same step, with the one fingerprint the cycle needs: nothing else to press, and the removed piece
+stops fitting at once. A block made elsewhere (the account page, another device) leaves a cycle to do, which the
+next device with the fingerprint, or a Yes on a phone the page asks, finishes.
 
 A dropped member's grants (section 11.5) go with it at the cycle. Nothing is added to `revoked` for
 them, so no older revoke is pushed out; their `limits` stay until they age out as before.

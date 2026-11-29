@@ -1,5 +1,5 @@
 //! Keykin Core's FROST calls (core.md §1, §4.2, §5.1–5.2), on the Zcash Foundation's
-//! `frost-secp256k1-tr` 2.2. Unlike Cosign 0.12's `frost/` wrapper, every index is a FROST
+//! `frost-secp256k1-tr` 3.0. Unlike Cosign 0.12's `frost/` wrapper, every index is a FROST
 //! identifier given as a 32-byte big-endian scalar (§3.2), the group is named by its current
 //! commitment `C_S` (§6.7.1) so every share point is derived, and nonces take a caller-supplied
 //! hedge (§5.2) instead of drawing OS randomness themselves.
@@ -15,8 +15,6 @@ use frost::round1::{NonceCommitment, SigningCommitments, SigningNonces};
 use frost::round2::SignatureShare;
 use frost::{Identifier, SigningPackage, VerifyingKey};
 use frost::Secp256K1Sha256TR as Suite;
-use k256::elliptic_curve::ff::PrimeField;
-use k256::Scalar;
 use rand_core::{CryptoRng, OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -39,9 +37,6 @@ fn bytes<const N: usize>(h: &str, what: &'static str) -> R<[u8; N]> {
     v.try_into().map_err(|_| format!("{what}: expected {N} bytes"))
 }
 fn id(h: &str) -> R<Identifier> { Identifier::deserialize(&bytes::<32>(h, "identifier")?).map_err(e("identifier")) }
-fn scalar(h: &str, what: &'static str) -> R<Scalar> {
-    Option::<Scalar>::from(Scalar::from_repr(bytes::<32>(h, what)?.into())).ok_or(format!("{what}: out of range"))
-}
 
 fn commitment(json: &str) -> R<VerifiableSecretSharingCommitment> {
     let pts: Vec<String> = serde_json::from_str(json).map_err(e("commitment"))?;
@@ -124,7 +119,7 @@ pub fn sign(commitment_json: &str, i: &str, share: &str, nonces: &str, msg: &str
 
 fn public_package(c: &VerifiableSecretSharingCommitment, ids: &[Identifier]) -> R<PublicKeyPackage> {
     let shares = ids.iter().map(|i| (*i, VerifyingShare::from_commitment(*i, c))).collect();
-    Ok(PublicKeyPackage::new(shares, group_key(c)?))
+    Ok(PublicKeyPackage::new(shares, group_key(c)?, Some(min_signers(c))))
 }
 
 /// Check one index's `z` against `P_i^S` (`verify_signature_share`).
@@ -158,29 +153,34 @@ pub fn repair_step1(commitment_json: &str, helpers_json: &str, i: &str, share: &
     let helpers: Vec<String> = serde_json::from_str(helpers_json).map_err(e("helpers"))?;
     let ids = helpers.iter().map(|h| id(h)).collect::<R<Vec<_>>>()?;
     let kp = key_package(&c, i, share)?;
-    let ss = frost::keys::SecretShare::new(kp.identifier().clone(), *kp.signing_share(), c);
-    let deltas = frost::keys::repairable::repair_share_step_1::<Suite, OsRng>(&ids, &ss, &mut OsRng, id(participant)?).map_err(e("repair"))?;
+    let deltas = frost::keys::repairable::repair_share_part1::<Suite, OsRng>(&ids, &kp, &mut OsRng, id(participant)?).map_err(e("repair"))?;
     let out = helpers.iter().zip(ids.iter())
-        .map(|(h, ident)| Ok((h.clone(), hex::encode(deltas.get(ident).ok_or("delta missing".to_string())?.to_bytes()))))
+        .map(|(h, ident)| Ok((h.clone(), hex::encode(deltas.get(ident).ok_or("delta missing".to_string())?.serialize()))))
         .collect::<R<Vec<(String, String)>>>()?;
     Ok(serde_json::to_string(&out).unwrap())
 }
 
 /// Repair step 2: a sigma from the deltas meant for one helper index (or several, summed).
 pub fn repair_step2(deltas_json: &str) -> R<String> {
+    use frost::keys::repairable::Delta;
     let d: Vec<String> = serde_json::from_str(deltas_json).map_err(e("deltas"))?;
-    let s = d.iter().map(|x| scalar(x, "delta")).collect::<R<Vec<_>>>()?;
-    Ok(hex::encode(frost::keys::repairable::repair_share_step_2(&s).to_bytes()))
+    let s = d.iter().map(|x| Delta::deserialize(&bytes::<32>(x, "delta")?).map_err(e("delta"))).collect::<R<Vec<_>>>()?;
+    Ok(hex::encode(frost::keys::repairable::repair_share_part2(&s).serialize()))
 }
 
 /// Repair step 3, by the new holder: its share from the sigmas, checked against `P_i^S`.
+/// (Since 3.0 the library no longer checks the result against the commitment, so this does.)
 pub fn repair_step3(commitment_json: &str, sigmas_json: &str, participant: &str) -> R<String> {
+    use frost::keys::repairable::Sigma;
     let c = commitment(commitment_json)?;
     let d: Vec<String> = serde_json::from_str(sigmas_json).map_err(e("sigmas"))?;
-    let s = d.iter().map(|x| scalar(x, "sigma")).collect::<R<Vec<_>>>()?;
-    let share = frost::keys::repairable::repair_share_step_3(&s, id(participant)?, &c);
-    share.verify().map_err(|_| "the repaired share doesn't match the commitment".to_string())?;
-    Ok(hex::encode(share.signing_share().serialize()))
+    let s = d.iter().map(|x| Sigma::deserialize(&bytes::<32>(x, "sigma")?).map_err(e("sigma"))).collect::<R<Vec<_>>>()?;
+    let ident = id(participant)?;
+    let kp = frost::keys::repairable::repair_share_part3(&s, ident, &public_package(&c, &[])?).map_err(e("repair"))?;
+    if VerifyingShare::from(*kp.signing_share()) != VerifyingShare::from_commitment(ident, &c) {
+        return Err("the repaired share doesn't match the commitment".to_string());
+    }
+    Ok(hex::encode(kp.signing_share().serialize()))
 }
 
 // --- Distributed key generation (Account admin §1.1), `frost-core`'s `keys::dkg` -------------

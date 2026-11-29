@@ -81,6 +81,12 @@ fn write_or_match() {
     assert_eq!(now["points"], was["points"]);
     // Same nonces from the same hedge, same partials, same signature: old and new devices sign together.
     assert_eq!(now["sign"], was["sign"]);
+    // Same key-generation packages on the wire, so a device still on the old library can make a key with a
+    // box on the new one, and the other way round. (Secret packages stay on their device; they are checked
+    // by `old_key_generation_finishes`.)
+    for p in ["p1a", "p1b"] { assert_eq!(now["dkg"][p]["package"], was["dkg"][p]["package"], "{p}"); }
+    for p in ["p2a", "p2b"] { assert_eq!(now["dkg"][p]["packages"], was["dkg"][p]["packages"], "{p}"); }
+    for p in ["p3a", "p3b"] { assert_eq!(now["dkg"][p], was["dkg"][p], "{p}"); }
 }
 
 /// Old pieces sign with the current library, and an old device's partial joins a new device's.

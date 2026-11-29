@@ -3,14 +3,14 @@ name = "keykin-frost"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Keykin Core's FROST calls (frost-secp256k1-tr 2.2) with 32-byte identifiers and hedged nonces"
+description = "Keykin Core's FROST calls (frost-secp256k1-tr 3.0) with 32-byte identifiers and hedged nonces"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-frost-secp256k1-tr = "2.2"
-frost-core = "2.2"
+frost-secp256k1-tr = "3.0"
+frost-core = "3.0"
 k256 = { version = "0.13", features = ["arithmetic"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 getrandom = { version = "0.2" }

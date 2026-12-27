@@ -32,8 +32,8 @@ function ask(note = "") {
   view(`<h2 id="acct-title">Your account page</h2>
     <p>Where you manage your account: your devices, what's signed in, your backup. Marble finds the page your account names and sends you there.</p>
     ${note ? `<p class="si-note">${esc(note)}</p>` : ""}
-    <form><label class="visually-hidden" for="acct-who">Your npub or name</label>
-      <input id="acct-who" name="who" class="acct-who" type="text" placeholder="npub1… or you@example.com" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <form><label class="visually-hidden" for="acct-who">Your Nostr address</label>
+      <input id="acct-who" name="who" class="acct-who" type="text" placeholder="you@example.com" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false">
       <div class="si-actions"><button type="button" class="link" data-acct="close">Cancel</button><button type="submit" class="si-button">Find it</button></div></form>`);
 }
 

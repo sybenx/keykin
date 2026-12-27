@@ -9,7 +9,7 @@ import { fakeExtension, type FakeExtension } from './standins/extension.ts';
 
 const exe = chromiumPath();
 const skip = !exe && 'no Chromium found';
-const FIRST = ['Sign in', 'Your Nostr address or npub', 'Continue', 'or', 'Sign in with your phone', 'Use a signer app', 'Here to manage your account? Your account page'];
+const FIRST = ['Sign in', 'Your Nostr address', 'Continue', 'or', 'Sign in with your phone', 'Use a signer app', 'Here to manage your account? Your account page'];
 const ROW = 'Continue with your browser extension';
 // new screen text says none of these
 const PROTOCOL = /nostr|relay|npub|nsec|\bnip|\bkeys?\b/i;

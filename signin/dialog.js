@@ -163,7 +163,7 @@ function askName(note = "", typed = "") {
   phoneAbort = null;
   missingFor = null;
   view(`<h2 id="si-title">Sign in</h2>
-    ${hasExtension() ? EXTENSION_ROW : ""}<form data-form="name"><label for="si-who">Your Nostr address or npub</label>
+    ${hasExtension() ? EXTENSION_ROW : ""}<form data-form="name"><label for="si-who">Your Nostr address</label>
       <input id="si-who" name="who" class="acct-who" type="text" value="${esc(typed)}" placeholder="name@site.com" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
       <div class="si-actions"><button type="submit" class="si-button">Continue</button></div></form>
     ${note ? `<div class="si-said" role="status">${note}</div>` : `<p class="si-or"><span>or</span></p>${PHONE_BUTTON}`}

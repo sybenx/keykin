@@ -43,7 +43,7 @@ async function look(pubkey, typed) {
     <div class="si-actions"><button type="button" class="si-button" data-acct="close">Cancel</button></div>`);
   const pk = pubkey || await whose(typed);
   if (mine !== attempt) return;
-  if (!pk) return ask("That isn't an npub or a name Marble could find.");
+  if (!pk) return ask("Marble couldn't find that name. Check the spelling and try again.");
   const r = await loginPage(pk);
   if (mine !== attempt) return;
   const other = `<button type="button" class="link" data-acct="other">${pubkey ? "Look up another account" : "Try another"}</button>`;

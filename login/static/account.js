@@ -573,11 +573,13 @@
     const name = c.match ? (c.name ?? c.host) : null;
     const node = card(
       el(c.match ? 'h1' : 'h2', { id: 'connecttitle', style: c.match ? 'font-size:22px' : null }, name ? `Sign in to ${name} as ${who}?` : host ? `Sign in to ${host} as ${who}?` : `Sign in to a site as ${who}?`),
-      el('div', { className: 'hello small-hello' }, pic, el('div', {}, el('div', { className: 'name', id: 'connectwho' }, who), me?.npubText ? el('div', { className: 'mono small dim' }, me.npubText.slice(0, 16) + '…' + me.npubText.slice(-6)) : null)),
+      el('div', { className: 'hello small-hello' }, pic, el('div', {}, el('div', { className: 'name', id: 'connectwho' }, who), me?.npubText && !(c.match && profile?.name) ? el('div', { className: 'mono small dim' }, me.npubText.slice(0, 16) + '…' + me.npubText.slice(-6)) : null)),
       c.from && !c.match ? el('div', { className: 'small dim', id: 'askfrom' }, `Sent from ${c.from}`) : null,
       warn ? el('div', { className: 'notice warn', id: 'connectwarn', role: 'alert' }, warn, c.name || c.host ? ` It calls itself ${c.name ?? c.host}. Only sign in if you trust it.` : ' Only sign in if you trust it.') : null,
       c.match ? null : el('div', { className: 'small dim mono', id: 'askrelay' }, `Relay: ${c.relays.join(', ')}`),
-      el('div', { className: 'stickopts', id: 'connectopts' }, toggle('lists', 'Read your private lists'), toggle('dms', 'Read and send DMs')),
+      // The two switches only for a site whose code asks to read things (decrypt): for any other they are a question
+      // about something it never asked for.
+      c.asksLists || !c.match ? el('div', { className: 'stickopts', id: 'connectopts' }, toggle('lists', 'Read your private lists'), toggle('dms', 'Read and send DMs')) : null,
       el('div', { className: 'with-note' }, go, no), own);
     node.id = 'connectcard';
     const yes = (as) => {

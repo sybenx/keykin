@@ -886,8 +886,9 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     assert.equal(await page.locator('#askfrom').count(), 0);
     assert.equal(await page.locator('#connectwarn').count(), 0);
     assert.equal(await page.textContent('#connectgo'), 'Sign in');
-    // The site's two switches: off, since this code does not ask to decrypt.
-    assert.deepEqual([await page.isChecked('#connectlists'), await page.isChecked('#connectdms')], [false, false]);
+    // The site's two switches: not shown, since this code does not ask to decrypt; nor the npub under a name it has.
+    assert.equal(await page.locator('#connectopts').count(), 0);
+    assert.equal(await page.locator('#connectcard .mono').count(), 0);
     await new Promise((r) => setTimeout(r, 800));
     assert.deepEqual(puts(), [], 'nothing goes to a device before the click');
     // No pointer yet, and no signer here to sign one: the page says so plainly.

@@ -132,6 +132,11 @@
     const c = pending();
     if (!c) return null;
     const warn = senderLine(c);
+    // The site that sent you is the one the code names: just say which, and offer the way out.
+    if (c.match) return el('div', { className: 'card', id: 'asking' },
+      el('div', {}, el('strong', { id: 'askname' }, `Sign in to ${c.name ?? c.host}`)),
+      el('div', { className: 'small dim', id: 'askhost' }, c.host),
+      el('button', { className: 'linkish small', id: 'notnow', type: 'button', style: 'align-self:flex-start', on: { click: () => { store.set(PENDING, null); document.getElementById('asking')?.remove(); } } }, `Don’t sign in to ${c.name ?? c.host}`));
     return el('div', { className: 'card', id: 'asking' },
       el('div', { className: 'small dim' }, 'A site is asking you to sign in'),
       el('div', {}, el('strong', { id: 'askname' }, c.match ? (c.name ?? c.host) : (c.fromHost ?? 'A site')), c.match && c.name ? el('span', { className: 'dim' }, ` · ${c.host}`) : null),
@@ -541,9 +546,14 @@
     if (c) parts.push(connectCard(c, profile));
     if (found.state !== 'found' || signer) parts.push(pointerCard(found, signer, relays));
     parts.push(el('button', { className: 'btn', id: 'toaccount', type: 'button', style: 'align-self:flex-start', on: { click: () => showAccount() } }, 'Go to your account'));
+    // A question below (sign in to a site, add a device) is what this page is about now: it is the heading.
+    closeWhenDone = !a && found.state === 'found' && !signer;
     app.replaceChildren(el('div', { className: 'signin' },
-      el('div', { className: 'title' }, el('h1', { style: 'font-size:26px' }, 'You are signed in'), el('div', { className: 'dim' }, location.host)), ...parts));
+      c || a ? null : el('div', { className: 'title' }, el('h1', { style: 'font-size:26px' }, 'You are signed in'), el('div', { className: 'dim' }, location.host)), ...parts));
   }
+  // After a site is signed in, this tab closes and the person is back on the site's tab, unless the page still has
+  // something to offer (a sign-in page to publish) or was opened for more than the site.
+  let closeWhenDone = false;
 
   // "Sign in to <host> as <name>?" Nothing is sent to a device until a click here, even when this browser
   // was signed in already. When the sender is unknown or not the site the code names, the card says so and
@@ -557,31 +567,36 @@
       : el('div', { className: 'avatar small', ariaHidden: 'true' }, who.charAt(0).toUpperCase());
     const go = el('button', { className: 'btn go', type: 'button', id: 'connectgo' }, warn ? 'Sign in anyway' : 'Sign in');
     const no = el('button', { className: 'btn', type: 'button', id: 'connectno' }, 'Not now');
-    const own = el('button', { className: 'linkish small', type: 'button', id: 'connectsite', style: 'align-self:flex-start' }, 'Use a separate account for this site');
+    const own = el('button', { className: 'linkish small', type: 'button', id: 'connectsite', style: 'align-self:flex-start' }, c.match ? `Use a separate account for ${c.name ?? c.host}` : 'Use a separate account for this site');
     // The site's two switches (SPEC 11.5), chosen here since no device shows a card for a code from this page.
     const scopes = { lists: !!c.asksLists, dms: false };
     const toggle = (k, text) => el('label', { className: 'toggle' },
       el('input', { type: 'checkbox', id: 'connect' + k, checked: scopes[k], on: { change: (e) => { scopes[k] = e.currentTarget.checked; } } }), text);
+    const name = c.match ? (c.name ?? c.host) : null;
     const node = card(
-      el('h2', { id: 'connecttitle' }, host ? `Sign in to ${host} as ${who}?` : `Sign in to a site as ${who}?`),
+      el(c.match ? 'h1' : 'h2', { id: 'connecttitle', style: c.match ? 'font-size:22px' : null }, name ? `Sign in to ${name} as ${who}?` : host ? `Sign in to ${host} as ${who}?` : `Sign in to a site as ${who}?`),
       el('div', { className: 'hello small-hello' }, pic, el('div', {}, el('div', { className: 'name', id: 'connectwho' }, who), me?.npubText ? el('div', { className: 'mono small dim' }, me.npubText.slice(0, 16) + '…' + me.npubText.slice(-6)) : null)),
-      c.from ? el('div', { className: 'small dim', id: 'askfrom' }, `Sent from ${c.from}`) : null,
+      c.from && !c.match ? el('div', { className: 'small dim', id: 'askfrom' }, `Sent from ${c.from}`) : null,
       warn ? el('div', { className: 'notice warn', id: 'connectwarn', role: 'alert' }, warn, c.name || c.host ? ` It calls itself ${c.name ?? c.host}. Only sign in if you trust it.` : ' Only sign in if you trust it.') : null,
-      el('div', { className: 'small dim mono', id: 'askrelay' }, `Relay: ${c.relays.join(', ')}`),
+      c.match ? null : el('div', { className: 'small dim mono', id: 'askrelay' }, `Relay: ${c.relays.join(', ')}`),
       el('div', { className: 'stickopts', id: 'connectopts' }, toggle('lists', 'Read your private lists'), toggle('dms', 'Read and send DMs')),
       el('div', { className: 'with-note' }, go, no), own);
     node.id = 'connectcard';
     const yes = (as) => {
       if (warn && !confirm(`Sign in to ${host ?? 'this site'} anyway? This page could not check which site is asking.`)) return;
-      const line = el('p', { className: 'sub', id: 'handoff', role: 'status' }, 'Waiting for one of your devices…');
-      const slow = el('p', { className: 'small dim', id: 'slow', hidden: true }, 'No device has answered yet. One of your devices needs to be online with an up-to-date Marble. This page keeps waiting for a few more minutes.');
-      const next = card(el('h2', {}, `Signing in to ${siteName(c)}`), el('div', { className: 'small dim mono' }, `Relay: ${c.relays.join(', ')}`), line, slow);
+      // Nothing is asked of the person here: a device signs the site in by itself, so the card names no device
+      // until one is slow to answer.
+      const line = el('p', { className: 'sub', id: 'handoff', role: 'status' }, c.match ? '' : 'Waiting for one of your devices…');
+      const slow = el('p', { className: 'small dim', id: 'slow', hidden: true }, c.match ? 'Still waiting. Make sure your phone or computer is on and online, with Marble up to date.' : 'No device has answered yet. One of your devices needs to be online with an up-to-date Marble. This page keeps waiting for a few more minutes.');
+      const next = c.match
+        ? card(el('h2', { id: 'handofftitle' }, `Signing in to ${siteName(c)}…`), line, slow)
+        : card(el('h2', {}, `Signing in to ${siteName(c)}`), el('div', { className: 'small dim mono' }, `Relay: ${c.relays.join(', ')}`), line, slow);
       node.replaceWith(next);
       handOff(c, line, slow, as, scopes);
     };
     go.onclick = () => yes('main');
     own.onclick = () => yes('site');
-    no.onclick = () => { store.set(PENDING, null); node.replaceWith(el('p', { className: 'small dim', id: 'notsigned' }, `Nothing was sent to ${host ?? 'the site'}.`)); };
+    no.onclick = () => { store.set(PENDING, null); node.replaceWith(el('p', { className: 'small dim', id: 'notsigned' }, name ? `${name} wasn’t signed in. You can close this tab.` : `Nothing was sent to ${host ?? 'the site'}.`)); };
     return node;
   }
 
@@ -654,14 +669,20 @@
     store.set(PENDING, null);                    // the box holds it now; a reload must not send it twice
     const started = Date.now(), site = siteName(c);
     const back = c.match ? c.url : c.from ? c.from + '/' : null;
-    const t = every(2000, async () => {
+    const t = every(1000, async () => {
       if (Date.now() - started > 60000) slow.hidden = false;
       const g = await api('note_get', { note: r.note }).catch(() => null);
       if (g && g.error === 'login') { clearInterval(t); return showLogin('A device said No, so this browser was signed out.'); }
       if (!g || !g.ok || g.state === 'waiting') return;
       clearInterval(t); slow.hidden = true;
-      if (g.state === 'done') line.replaceChildren('Done. ', back ? el('a', { href: back, id: 'backto', rel: 'noopener' }, `Go back to ${site}`) : `Go back to ${site}.`);
-      else line.textContent = `No device answered in time. One of your devices needs to be online with an up-to-date Marble. Go back to ${site} and try again.`;
+      if (g.state === 'done' && c.match) {
+        // The site's own tab is where the person is going: close this one, back onto it. A browser that keeps a
+        // tab it did not open from script says so instead.
+        document.getElementById('handofftitle')?.replaceChildren(`Signed in to ${site}`);
+        line.replaceChildren(el('span', { id: 'signeddone' }, `Done. You can close this tab and go back to ${site}.`));
+        if (closeWhenDone) window.close();
+      } else if (g.state === 'done') line.replaceChildren('Done. ', back ? el('a', { href: back, id: 'backto', rel: 'noopener' }, `Go back to ${site}`) : `Go back to ${site}.`);
+      else line.textContent = c.match ? `${site} wasn’t signed in. Open Marble on your phone, make sure it’s up to date and online, then try again.` : `No device answered in time. One of your devices needs to be online with an up-to-date Marble. Go back to ${site} and try again.`;
     });
   }
 

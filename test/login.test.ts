@@ -846,8 +846,8 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
       const p = await (await context()).newPage(); watch(p);
       await fromSite(p, base + '/#x=1&connect=' + tail);
       await p.waitForSelector('#askname');
-      assert.equal(await p.textContent('#askname'), 'Marble');
-      assert.match((await p.textContent('#askrelay'))!, new RegExp(relay.url));
+      assert.equal(await p.textContent('#askname'), 'Sign in to Marble');
+      assert.equal(await p.locator('#askrelay').count(), 0, 'no relay address when the site is known');
       assert.deepEqual(JSON.parse((await p.evaluate(() => sessionStorage.getItem('kk-connect')))!), { uri: raw.uri, from: siteOrigin });
       assert.equal(new URL(p.url()).hash, '#x=1', 'other fragment parameters stay');
       await p.context().close();
@@ -871,18 +871,19 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     await page.waitForSelector('text=Save a passkey so next time it’s one tap');
     assert.equal(new URL(page.url()).hash, '', 'the code is gone from the address bar');
     assert.equal(JSON.parse((await page.evaluate(() => sessionStorage.getItem('kk-connect')))!).uri, first.uri);
-    assert.equal(await page.textContent('#askname'), 'Marble');
-    assert.match((await page.textContent('#asking'))!, /127\.0\.0\.1/);
-    assert.match((await page.textContent('#askrelay'))!, new RegExp(relay.url));
+    assert.equal(await page.textContent('#askname'), 'Sign in to Marble');
+    assert.match((await page.textContent('#askhost'))!, /127\.0\.0\.1/);
+    assert.equal(await page.locator('#askrelay').count(), 0);
     await page.reload();                                             // it lives through a reload, sender and all
     await page.waitForSelector('#savepk');
     await page.click('#savepk');
     // The card: the site (the sender, which matches the code), the account's name and picture, and the relay.
     await page.waitForSelector('#connectcard');
     const host = new URL(siteOrigin).host;
-    assert.equal(await page.textContent('#connecttitle'), `Sign in to ${host} as Aaron?`);
+    assert.equal(await page.textContent('#connecttitle'), 'Sign in to Marble as Aaron?');
+    assert.equal(await page.locator('text=You are signed in').count(), 0, 'no "You are signed in" above the question');
     assert.equal(await page.getAttribute('#connectcard img.avatar', 'src'), 'https://pics.example/aaron.png');
-    assert.match((await page.textContent('#askfrom'))!, new RegExp(siteOrigin));
+    assert.equal(await page.locator('#askfrom').count(), 0);
     assert.equal(await page.locator('#connectwarn').count(), 0);
     assert.equal(await page.textContent('#connectgo'), 'Sign in');
     // The site's two switches: off, since this code does not ask to decrypt.
@@ -893,11 +894,11 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     await page.waitForSelector('text=does not name a sign-in page yet');
     assert.equal(await page.locator('#publishpointer').count(), 0);
     await page.click('#connectgo');
-    await page.waitForSelector('text=Waiting for one of your devices…');
-    await tickUntil(page, '#backto');
+    await page.waitForSelector('#handofftitle >> text=Signing in to Marble…');
+    await tickUntil(page, '#signeddone');
     assert.deepEqual(puts().map((x) => [x.text, x.from, x.as, x.lists, x.dms]), [[first.uri, siteOrigin, 'main', undefined, undefined]]);
-    assert.equal(await page.textContent('#handoff'), 'Done. Go back to Marble');
-    assert.equal(await page.getAttribute('#backto', 'href'), siteOrigin + '/');
+    assert.equal(await page.textContent('#handoff'), 'Done. You can close this tab and go back to Marble.');
+    assert.equal(await page.textContent('#handofftitle'), 'Signed in to Marble');
     assert.equal(await page.evaluate(() => sessionStorage.getItem('kk-connect')), null);
     const s1 = await first.waiting; sites.push(s1);
     assert.equal(await s1.getPublicKey(), npub);
@@ -918,7 +919,7 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     // This code asks to decrypt, so "Read your private lists" starts on, as on a phone's scan; DMs stay off.
     assert.deepEqual([await page.isChecked('#connectlists'), await page.isChecked('#connectdms')], [true, false]);
     await page.click('#connectgo');
-    await tickUntil(page, '#backto');
+    await tickUntil(page, '#signeddone');
     assert.deepEqual(puts().map((x) => [x.lists, x.dms]).at(-1), [true, undefined], 'the switch goes with the code');
     sites.push(await again.waiting);
     await page.click('#toaccount');
@@ -935,7 +936,7 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     assert.equal(await page.locator('#handoff').count(), 0);
     // A separate account for this site: the same click, with `as: "site"`.
     await page.click('#connectsite');
-    await tickUntil(page, '#backto');
+    await tickUntil(page, '#signeddone');
     assert.deepEqual(puts().map((x) => [x.from, x.as]), [[siteOrigin, 'site']]);
     sites.push(await third.waiting);
 
@@ -999,14 +1000,14 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     const p2 = await (await context()).newPage(); watch(p2);
     await fromSite(p2, base + '/#connect=' + encodeURIComponent(second.uri));
     await p2.waitForSelector('#username');
-    assert.equal(await p2.textContent('#askname'), 'Marble');
+    assert.equal(await p2.textContent('#askname'), 'Sign in to Marble');
     await p2.fill('#username', 'aaron'); await p2.fill('#password', 'correct horse battery');
     await p2.click('#pwgo');
     await p2.waitForSelector('#connectgo');
     assert.equal(await p2.locator('#savepk').count(), 0, 'a password sign-in is not pushed to a passkey');
     assert.equal(await p2.locator('#pointerline').count(), 0, 'the account names its page: nothing to offer');
     await p2.click('#connectgo');
-    await tickUntil(p2, '#backto');
+    await tickUntil(p2, '#signeddone');
     const s2 = await second.waiting; sites.push(s2);
     assert.equal(await s2.getPublicKey(), npub);
     await p2.click('#toaccount');
@@ -1019,7 +1020,7 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     await p2.waitForSelector('#connectgo');
     assert.match((await p2.textContent('#pointersub'))!, /sign-in page was removed/);
     await p2.click('#connectgo');
-    await tickUntil(p2, '#backto');
+    await tickUntil(p2, '#signeddone');
     sites.push(await fourth.waiting);
     // The 10046 path: the newest names this page, so there is nothing to offer.
     await publish({ kind: 10046, created_at: now() + 2, tags: [['nostrconnect_url', base + '/#connect=<nostrconnect>']], content: '' });
@@ -1028,7 +1029,7 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     await p2.waitForSelector('#connectgo');
     assert.equal(await p2.locator('#pointerline').count(), 0);
     await p2.click('#connectgo');
-    await tickUntil(p2, '#backto');
+    await tickUntil(p2, '#signeddone');
     sites.push(await fifth.waiting);
     // The first browser sees the second in its list, and signs it out.
     await page.click('nav >> text=Home'); await page.click('nav >> text=Security');

@@ -1000,10 +1000,17 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     // 2. Next time, from a fresh browser: the site shows above the sign-in card, and the password signs in.
     const second = await site('Marble');
     const p2 = await (await context()).newPage(); watch(p2);
-    await fromSite(p2, base + '/#connect=' + encodeURIComponent(second.uri));
-    await p2.waitForSelector('#username');
+    await fromSite(p2, base + '/#who=' + encodeURIComponent('aaron@example.com') + '&connect=' + encodeURIComponent(second.uri));
+    await p2.waitForSelector('#pkgo');
     assert.equal(await p2.textContent('#askname'), 'Sign in to Marble');
-    await p2.fill('#username', 'aaron'); await p2.fill('#password', 'correct horse battery');
+    assert.equal(await p2.textContent('#askhost'), 'aaron@example.com', 'the address typed at the site');
+    // The passkey leads; the scan, the password and the choices about the site are one click away.
+    assert.equal(await p2.evaluate(() => (document.getElementById('others') as HTMLDetailsElement).open), false);
+    assert.equal(await p2.locator('#scan .kk-qr').count(), 0, 'no code drawn while folded');
+    await p2.click('#others > summary');
+    await p2.waitForSelector('#username');
+    assert.equal(await p2.inputValue('#username'), 'aaron');
+    await p2.fill('#password', 'correct horse battery');
     await p2.click('#pwgo');
     // Signed in just now, for the site that sent you: that was the yes, so no second question.
     await p2.waitForSelector('#handofftitle');

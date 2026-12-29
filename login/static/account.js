@@ -109,7 +109,11 @@
     let text = raw;
     if (!raw.startsWith('nostrconnect://')) { try { text = decodeURIComponent(raw); } catch { text = ''; } }
     const c = readConnect(text);
-    if (c) store.set(PENDING, JSON.stringify({ uri: c.uri, from: senderOf() })); else badConnect = true;
+    // who=: the address the person typed at the site that sent them, to show here (only text, never trusted for more).
+    let who = null;
+    for (const part of rest) if (part.startsWith('who=')) { try { who = decodeURIComponent(part.slice(4)).trim(); } catch {} }
+    who = who && who.length <= 200 && /^[^\s<>]+$/.test(who) ? who : null;
+    if (c) store.set(PENDING, JSON.stringify({ uri: c.uri, from: senderOf(), ...(who ? { who } : {}) })); else badConnect = true;
   }
   // The code, the site it says it is, and the sender: `match` is the one-click case.
   function pending() {
@@ -119,7 +123,8 @@
     if (!c) return null;
     const from = typeof o.from === 'string' && /^https?:\/\/[^\s/?#]+$/.test(o.from) ? o.from : null;
     const fromHost = from ? new URL(from).host : null;
-    return { ...c, from, fromHost, match: !!(fromHost && c.host && fromHost === c.host), as: o.as === 'site' ? 'site' : 'main' };
+    const who = typeof o.who === 'string' && o.who.length <= 200 ? o.who : null;
+    return { ...c, from, fromHost, who, match: !!(fromHost && c.host && fromHost === c.host), as: o.as === 'site' ? 'site' : 'main' };
   }
   const siteName = (c) => c.match ? (c.name ?? c.host) : (c.fromHost ?? 'the site');
   // What the page can say about where the request came from, in plain words.
@@ -755,14 +760,46 @@
         pkErr.textContent = r.error === 'wrong' ? 'That passkey is not one this account knows.' : say(r.error);
       } catch (x) { pkErr.textContent = pkError(x); }
       pkErr.hidden = false; pk.disabled = false;
+      if (others) others.open = true;
     } } }, 'Sign in with a passkey') : null;
-    app.replaceChildren(el('div', { className: 'signin' }, asking(), addAsking(),
-      el('div', { className: 'title' }, el('h1', { style: 'font-size:26px' }, 'Sign in'), el('div', { className: 'dim' }, location.host)),
-      pk ? el('div', { className: 'card', id: 'pkcard' }, pk, pkErr) : null,
-      el('div', { className: 'panel' },
-        el('div', { className: 'half scan' }, el('h2', {}, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Use this phone' : 'Scan with your phone'), scan),
-        el('div', { className: 'rule' }),
-        el('div', { className: 'half' }, el('h2', {}, 'Or use your password'), err, form))));
+    const panel = el('div', { className: 'panel' },
+      el('div', { className: 'half scan' }, el('h2', {}, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Use this phone' : 'Scan with your phone'), scan),
+      el('div', { className: 'rule' }),
+      el('div', { className: 'half' }, el('h2', {}, 'Or use your password'), err, form));
+    // A site you came from asked you to sign in, and this browser can use a passkey: the page is that one question and
+    // the passkey; the other ways in, and the choices about the site, fold away (and open if the passkey doesn't work).
+    const c = pending();
+    const add = addAsking();
+    const fold = !!(pk && c && c.match && !badConnect && !add);
+    let others = null;
+    if (fold) {
+      const site = c.name ?? c.host;
+      if (c.who) user.value = c.who.split('@')[0].toLowerCase();
+      const title = (as) => as === 'site' ? `Sign in to ${site} with a separate account` : `Sign in to ${site}`;
+      const h1 = el('h1', { id: 'askname', style: 'font-size:26px' }, title(c.as));
+      const own = (as, first = false) => {
+        if (!first) try { const o = JSON.parse(store.get(PENDING) ?? 'null'); if (o) store.set(PENDING, JSON.stringify({ ...o, as })); } catch {}
+        h1.textContent = title(as);
+        toggle.textContent = as === 'site' ? 'Use your main account' : `Use a separate account for ${site}`;
+        toggle.id = as === 'site' ? 'askmain' : 'asksite';
+        toggle.onclick = () => own(as === 'site' ? 'main' : 'site');
+      };
+      const toggle = el('button', { className: 'linkish small', type: 'button' });
+      own(c.as, true);
+      others = el('details', { className: 'others', id: 'others' }, el('summary', { className: 'dim' }, 'Other ways to sign in'),
+        el('div', { className: 'otherlinks' }, toggle,
+          el('button', { className: 'linkish small', id: 'notnow', type: 'button', on: { click: () => { store.set(PENDING, null); showLogin(); } } }, `Don’t sign in to ${site}`)),
+        panel);
+      app.replaceChildren(el('div', { className: 'signin', id: 'asking' },
+        el('div', { className: 'title' }, h1, el('div', { className: 'dim', id: 'askhost' }, c.who ?? c.host)),
+        el('div', { className: 'card', id: 'pkcard' }, pk, pkErr),
+        others));
+    } else {
+      app.replaceChildren(el('div', { className: 'signin' }, asking(), add,
+        el('div', { className: 'title' }, el('h1', { style: 'font-size:26px' }, 'Sign in'), el('div', { className: 'dim' }, location.host)),
+        pk ? el('div', { className: 'card', id: 'pkcard' }, pk, pkErr) : null,
+        panel));
+    }
 
     // The same sign-in any site uses: the phone scans the code, and then proves who it is by signing a
     // one-time challenge from the box. A code lasts a few minutes, so a new one is drawn when it runs out.
@@ -801,7 +838,9 @@
       } catch (x) { if (!live) return; }
       setTimeout(begin, 2500);          // cancelled, ran out or failed: the widget has said why; then a fresh code
     };
-    begin();
+    // Folded away, the scan code is drawn only once the person opens "Other ways to sign in".
+    if (others) others.addEventListener('toggle', () => { if (others.open && !run) begin(); });
+    else begin();
   }
 
   // ---- Signed in, but this server does not hold the account yet --------------------------------------

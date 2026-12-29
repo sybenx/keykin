@@ -92,6 +92,11 @@ ul.plain { margin:0; padding-left:18px; font-size:14px; line-height:1.6; }
 .signin .half { flex:1 1 0; min-width:0; padding:32px; display:flex; flex-direction:column; gap:12px; }
 .signin .half.scan { align-items:center; gap:14px; text-align:center; }
 .signin .rule { width:1px; background:var(--line); }
+.signin .others { width:min(760px, 100%); display:flex; flex-direction:column; gap:14px; }
+.signin .others > summary { cursor:pointer; text-align:center; list-style:none; font-size:14px; }
+.signin .others > summary::-webkit-details-marker { display:none; }
+.signin .others[open] > summary { margin-bottom:4px; }
+.signin .otherlinks { display:flex; gap:18px; justify-content:center; flex-wrap:wrap; }
 @media (max-width:680px) { .signin .panel { flex-direction:column; } .signin .rule { width:auto; height:1px; } }
 .qr { width:184px; height:184px; border:1px solid var(--line); border-radius:10px; background:#fff; padding:10px; }
 .qr svg { display:block; width:100%; height:100%; }

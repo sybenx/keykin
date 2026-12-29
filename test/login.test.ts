@@ -923,7 +923,8 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     await tickUntil(page, '#signeddone');
     assert.deepEqual(puts().map((x) => [x.lists, x.dms]).at(-1), [true, undefined], 'the switch goes with the code');
     sites.push(await again.waiting);
-    await page.click('#toaccount');
+    assert.equal(await page.locator('#toaccount').count(), 0, 'a site that sent you: back to it, not to the account');
+    await page.goto(page0 + '/');
     await page.waitForSelector('text=signed in with a passkey');
 
     // The regression: a browser already signed in here must not sign a site in without a click. Opening the
@@ -1004,14 +1005,16 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     assert.equal(await p2.textContent('#askname'), 'Sign in to Marble');
     await p2.fill('#username', 'aaron'); await p2.fill('#password', 'correct horse battery');
     await p2.click('#pwgo');
-    await p2.waitForSelector('#connectgo');
+    // Signed in just now, for the site that sent you: that was the yes, so no second question.
+    await p2.waitForSelector('#handofftitle');
+    assert.equal(await p2.locator('#connectgo').count(), 0);
     assert.equal(await p2.locator('#savepk').count(), 0, 'a password sign-in is not pushed to a passkey');
     assert.equal(await p2.locator('#pointerline').count(), 0, 'the account names its page: nothing to offer');
-    await p2.click('#connectgo');
+    assert.equal(await p2.locator('#toaccount').count(), 0, 'the tab is on its way back to the site');
     await tickUntil(p2, '#signeddone');
     const s2 = await second.waiting; sites.push(s2);
     assert.equal(await s2.getPublicKey(), npub);
-    await p2.click('#toaccount');
+    await p2.goto(base + '/');
     await p2.waitForSelector('text=Welcome, Aaron');
 
     // A newer 10046 with no template is a removal, and the old kind is not read then: the page says so.

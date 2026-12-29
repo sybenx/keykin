@@ -119,7 +119,7 @@
     if (!c) return null;
     const from = typeof o.from === 'string' && /^https?:\/\/[^\s/?#]+$/.test(o.from) ? o.from : null;
     const fromHost = from ? new URL(from).host : null;
-    return { ...c, from, fromHost, match: !!(fromHost && c.host && fromHost === c.host) };
+    return { ...c, from, fromHost, match: !!(fromHost && c.host && fromHost === c.host), as: o.as === 'site' ? 'site' : 'main' };
   }
   const siteName = (c) => c.match ? (c.name ?? c.host) : (c.fromHost ?? 'the site');
   // What the page can say about where the request came from, in plain words.
@@ -133,10 +133,20 @@
     if (!c) return null;
     const warn = senderLine(c);
     // The site that sent you is the one the code names: just say which, and offer the way out.
-    if (c.match) return el('div', { className: 'card', id: 'asking' },
-      el('div', {}, el('strong', { id: 'askname' }, `Sign in to ${c.name ?? c.host}`)),
+    if (c.match) {
+      const site = c.name ?? c.host;
+      const own = (as) => {
+        try { const o = JSON.parse(store.get(PENDING) ?? 'null'); if (o) store.set(PENDING, JSON.stringify({ ...o, as })); } catch {}
+        document.getElementById('asking')?.replaceWith(asking());
+      };
+      return el('div', { className: 'card', id: 'asking' },
+      el('div', {}, el('strong', { id: 'askname' }, c.as === 'site' ? `Sign in to ${site} with a separate account` : `Sign in to ${site}`)),
       el('div', { className: 'small dim', id: 'askhost' }, c.host),
-      el('button', { className: 'linkish small', id: 'notnow', type: 'button', style: 'align-self:flex-start', on: { click: () => { store.set(PENDING, null); document.getElementById('asking')?.remove(); } } }, `Don’t sign in to ${c.name ?? c.host}`));
+      c.as === 'site'
+        ? el('button', { className: 'linkish small', id: 'askmain', type: 'button', style: 'align-self:flex-start', on: { click: () => own('main') } }, 'Use your main account')
+        : el('button', { className: 'linkish small', id: 'asksite', type: 'button', style: 'align-self:flex-start', on: { click: () => own('site') } }, `Use a separate account for ${site}`),
+      el('button', { className: 'linkish small', id: 'notnow', type: 'button', style: 'align-self:flex-start', on: { click: () => { store.set(PENDING, null); document.getElementById('asking')?.remove(); } } }, `Don’t sign in to ${site}`));
+    }
     return el('div', { className: 'card', id: 'asking' },
       el('div', { className: 'small dim' }, 'A site is asking you to sign in'),
       el('div', {}, el('strong', { id: 'askname' }, c.match ? (c.name ?? c.host) : (c.fromHost ?? 'A site')), c.match && c.name ? el('span', { className: 'dim' }, ` · ${c.host}`) : null),
@@ -466,7 +476,8 @@
   // ---- After signing in -------------------------------------------------------------------------------
   // `signer` is the remote signer a scan left behind, or null after a password.
 
-  async function afterSignIn(signer) {
+  // `fresh`: the person signed in just now, on this page (not a session it already had).
+  async function afterSignIn(signer, fresh = false) {
     leave(); stopTimers(); leave = () => {};
     const close = () => { signer?.close().catch(() => {}); };
     const r = await api('me').catch(() => ({ error: 'no_box' }));
@@ -479,7 +490,7 @@
     // The account page says, at the top, what is left to do about the sign-in page, and keeps the signer for it.
     holdPointer(r.npub, found, signer, r.relays ?? []);
     if (!c && !a) return showAccount();
-    showFinish(c, found, signer, r.relays ?? [], profile, a);
+    showFinish(c, found, signer, r.relays ?? [], profile, a, fresh);
   }
 
   async function savePassword(username, password) {
@@ -538,16 +549,21 @@
     });
   }
 
-  function showFinish(c, found, signer, relays, profile, a = null) {
+  function showFinish(c, found, signer, relays, profile, a = null, fresh = false) {
     const parts = [];
     if (a) parts.push(addCard(a, profile));
-    if (c) parts.push(connectCard(c, profile));
+    // Signed in just now, for this site, which the page saw send you: that was the yes. A site that asks to read
+    // things still gets the card, for its switches; an account already signed in here still gets the question.
+    const now = !!(c && c.match && fresh && !c.asksLists && !a);
+    const cc = c ? connectCard(c, profile) : null;
+    if (cc) parts.push(cc);
     if (found.state !== 'found' || signer) parts.push(pointerCard(found, signer, relays));
-    parts.push(el('button', { className: 'btn', id: 'toaccount', type: 'button', style: 'align-self:flex-start', on: { click: () => showAccount() } }, 'Go to your account'));
+    if (!(c && c.match && !a)) parts.push(el('button', { className: 'btn', id: 'toaccount', type: 'button', style: 'align-self:flex-start', on: { click: () => showAccount() } }, 'Go to your account'));
     // A question below (sign in to a site, add a device) is what this page is about now: it is the heading.
     closeWhenDone = !a && found.state === 'found' && !signer;
     app.replaceChildren(el('div', { className: 'signin' },
       c || a ? null : el('div', { className: 'title' }, el('h1', { style: 'font-size:26px' }, 'You are signed in'), el('div', { className: 'dim' }, location.host)), ...parts));
+    if (now) cc.start(c.as);
   }
   // After a site is signed in, this tab closes and the person is back on the site's tab, unless the page still has
   // something to offer (a sign-in page to publish) or was opened for more than the site.
@@ -572,7 +588,7 @@
       el('input', { type: 'checkbox', id: 'connect' + k, checked: scopes[k], on: { change: (e) => { scopes[k] = e.currentTarget.checked; } } }), text);
     const name = c.match ? (c.name ?? c.host) : null;
     const node = card(
-      el(c.match ? 'h1' : 'h2', { id: 'connecttitle', style: c.match ? 'font-size:22px' : null }, name ? `Sign in to ${name} as ${who}?` : host ? `Sign in to ${host} as ${who}?` : `Sign in to a site as ${who}?`),
+      el(c.match ? 'h1' : 'h2', { id: 'connecttitle', style: c.match ? 'font-size:22px' : null }, name && c.as === 'site' ? `Sign in to ${name} with a separate account?` : name ? `Sign in to ${name} as ${who}?` : host ? `Sign in to ${host} as ${who}?` : `Sign in to a site as ${who}?`),
       el('div', { className: 'hello small-hello' }, pic, el('div', {}, el('div', { className: 'name', id: 'connectwho' }, who), me?.npubText && !(c.match && profile?.name) ? el('div', { className: 'mono small dim' }, me.npubText.slice(0, 16) + '…' + me.npubText.slice(-6)) : null)),
       c.from && !c.match ? el('div', { className: 'small dim', id: 'askfrom' }, `Sent from ${c.from}`) : null,
       warn ? el('div', { className: 'notice warn', id: 'connectwarn', role: 'alert' }, warn, c.name || c.host ? ` It calls itself ${c.name ?? c.host}. Only sign in if you trust it.` : ' Only sign in if you trust it.') : null,
@@ -580,7 +596,7 @@
       // The two switches only for a site whose code asks to read things (decrypt): for any other they are a question
       // about something it never asked for.
       c.asksLists || !c.match ? el('div', { className: 'stickopts', id: 'connectopts' }, toggle('lists', 'Read your private lists'), toggle('dms', 'Read and send DMs')) : null,
-      el('div', { className: 'with-note' }, go, no), own);
+      el('div', { className: 'with-note' }, go, no), c.as === 'site' ? null : own);
     node.id = 'connectcard';
     const yes = (as) => {
       // Nothing is asked of the person here: a device signs the site in by itself, so the card names no device
@@ -593,8 +609,9 @@
       node.replaceWith(next);
       handOff(c, line, slow, as, scopes);
     };
-    go.onclick = () => yes('main');
+    go.onclick = () => yes(c.as ?? 'main');
     own.onclick = () => yes('site');
+    node.start = yes;
     no.onclick = () => { store.set(PENDING, null); node.replaceWith(el('p', { className: 'small dim', id: 'notsigned' }, name ? `${name} wasn’t signed in. You can close this tab.` : `Nothing was sent to ${host ?? 'the site'}.`)); };
     return node;
   }
@@ -723,7 +740,7 @@
         const u = user.value.trim().toLowerCase();
         const s = await api('pw_salt', { username: u });
         const r = s.salt ? await api('pw_login', { username: u, verifier: await verifier(pass.value, s.salt) }) : s;
-        if (r.ok) return afterSignIn(null);
+        if (r.ok) return afterSignIn(null, true);
         err.textContent = r.error === 'locked' ? `Too many wrong tries. Try again in ${Math.ceil(r.wait / 60)} minutes.` : say(r.error); err.hidden = false;
       } catch (x) { err.textContent = x.message === 'insecure' ? 'Password sign-in only works when this page is opened over https. Scan the code with your phone instead.' : say('no_box'); err.hidden = false; }
       btn.disabled = false; btn.textContent = 'Sign in';
@@ -734,7 +751,7 @@
       pk.disabled = true; pkErr.hidden = true;
       try {
         const r = await usePasskey();
-        if (r.ok) return afterSignIn(null);
+        if (r.ok) return afterSignIn(null, true);
         pkErr.textContent = r.error === 'wrong' ? 'That passkey is not one this account knows.' : say(r.error);
       } catch (x) { pkErr.textContent = pkError(x); }
       pkErr.hidden = false; pk.disabled = false;
@@ -781,7 +798,7 @@
         const r = await api('signin', { event });
         if (!live || !r.ok) signer.close().catch(() => {});
         if (!live) return;
-        if (r.ok) { live = false; leave = () => {}; return afterSignIn(signer); }
+        if (r.ok) { live = false; leave = () => {}; return afterSignIn(signer, true); }
         scan.replaceChildren(el('p', { className: 'err small', role: 'alert' }, say(r.error)));
       } catch (x) { if (!live) return; }
       setTimeout(begin, 2500);          // cancelled, ran out or failed: the widget has said why; then a fresh code

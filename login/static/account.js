@@ -140,9 +140,7 @@
     return el('div', { className: 'card', id: 'asking' },
       el('div', { className: 'small dim' }, 'A site is asking you to sign in'),
       el('div', {}, el('strong', { id: 'askname' }, c.match ? (c.name ?? c.host) : (c.fromHost ?? 'A site')), c.match && c.name ? el('span', { className: 'dim' }, ` · ${c.host}`) : null),
-      warn ? el('div', { className: 'small err', id: 'askwarn' }, warn, c.name || c.host ? ` It calls itself ${c.name ?? c.host}.` : '') : null,
       el('div', { className: 'small dim mono', id: 'askrelay' }, `Relay: ${c.relays.join(', ')}`),
-      el('div', { className: 'small dim' }, 'Sign in below. You are asked once more before the site is signed in.'),
       el('button', { className: 'linkish small', id: 'notnow', type: 'button', style: 'align-self:flex-start', on: { click: () => { store.set(PENDING, null); document.getElementById('asking')?.remove(); } } }, 'Do not sign in there'));
   }
 
@@ -556,8 +554,8 @@
   let closeWhenDone = false;
 
   // "Sign in to <host> as <name>?" Nothing is sent to a device until a click here, even when this browser
-  // was signed in already. When the sender is unknown or not the site the code names, the card says so and
-  // the button asks a second time.
+  // was signed in already. When the sender is unknown or not the site the code names, the card says so once,
+  // in its warning, and the button reads "Sign in anyway": that click is the second yes.
   function connectCard(c, profile) {
     const who = profile?.name ?? me?.username ?? (me?.npubText ? me.npubText.slice(0, 12) + '…' : 'your account');
     const host = c.match ? c.host : c.fromHost;
@@ -583,7 +581,6 @@
       el('div', { className: 'with-note' }, go, no), own);
     node.id = 'connectcard';
     const yes = (as) => {
-      if (warn && !confirm(`Sign in to ${host ?? 'this site'} anyway? This page could not check which site is asking.`)) return;
       // Nothing is asked of the person here: a device signs the site in by itself, so the card names no device
       // until one is slow to answer.
       const line = el('p', { className: 'sub', id: 'handoff', role: 'status' }, c.match ? '' : 'Waiting for one of your devices…');

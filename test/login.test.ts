@@ -949,14 +949,14 @@ test('a site sends you here with its code: scan, save a passkey, sign in with it
     assert.equal(await page.textContent('#connecttitle'), 'Sign in to a site as Aaron?');
     assert.match((await page.textContent('#connectwarn'))!, /This page could not tell which site sent you here\. It calls itself Marble\./);
     assert.equal(await page.textContent('#connectgo'), 'Sign in anyway');
-    page.once('dialog', (d) => d.dismiss());
-    await page.click('#connectgo');
+    assert.equal(await page.locator('#askwarn').count(), 0, 'one warning, on the card, not a second one above it');
     await new Promise((r) => setTimeout(r, 500));
-    assert.deepEqual(puts(), [], 'a No on the second question sends nothing');
-    page.once('dialog', (d) => d.accept());
+    assert.deepEqual(puts(), [], 'nothing goes before Sign in anyway');
+    let asked = false; page.once('dialog', (d) => { asked = true; d.dismiss(); });
     await page.click('#connectgo');
     await tickUntil(page, '#handoff');
     assert.deepEqual(puts().map((x) => [x.from, x.as]), [[null, 'main']]);
+    assert.equal(asked, false, 'no pop-up box on top of the warning');
     await tickUntil(page, 'text=Done. Go back to the site.');
     sites.push(await blind.waiting);
 

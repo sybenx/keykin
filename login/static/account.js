@@ -105,7 +105,8 @@
     if (at === 0 && !hash.startsWith('connect=')) return;
     const raw = hash.slice(at + 'connect='.length);
     const rest = hash.slice(0, Math.max(0, at - 1)).split('&').filter(Boolean);
-    history.replaceState(null, '', location.pathname + location.search + (rest.length ? '#' + rest.join('&') : ''));
+    const kept = rest.filter((part) => !part.startsWith('who='));
+    history.replaceState(null, '', location.pathname + location.search + (kept.length ? '#' + kept.join('&') : ''));
     let text = raw;
     if (!raw.startsWith('nostrconnect://')) { try { text = decodeURIComponent(raw); } catch { text = ''; } }
     const c = readConnect(text);

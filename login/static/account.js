@@ -762,9 +762,7 @@
       el('div', { className: 'panel' },
         el('div', { className: 'half scan' }, el('h2', {}, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Use this phone' : 'Scan with your phone'), scan),
         el('div', { className: 'rule' }),
-        el('div', { className: 'half' }, el('h2', {}, 'Or use your password'), err, form,
-          el('div', { className: 'small dim', style: 'line-height:1.45' }, 'Your password signs you in fully. A few things that cannot be undone still ask for a Yes on one of your devices.'))),
-      el('div', { className: 'small dim' }, 'Your account never leaves your phone. This page only asks it who you are.')));
+        el('div', { className: 'half' }, el('h2', {}, 'Or use your password'), err, form))));
 
     // The same sign-in any site uses: the phone scans the code, and then proves who it is by signing a
     // one-time challenge from the box. A code lasts a few minutes, so a new one is drawn when it runs out.
